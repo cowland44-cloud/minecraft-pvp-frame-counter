@@ -167,7 +167,7 @@ public class PvpFrameCounterClient implements ClientModInitializer {
         context.fill(x, y, x + boxWidth, y + boxHeight, 0xC9000000);
         int textY = y + 6;
         for (int i = 0; i < lines.length; i++) {
-            int color = i == 0 ? 0x55FFFF : i == lines.length - 1 ? 0x55FF55 : i == 3 || i == 4 ? 0xAAAAAA : 0xFFFFFF;
+            int color = i == 0 ? 0xFF55FFFF : i == lines.length - 1 ? 0xFF55FF55 : i == 3 || i == 4 ? 0xFFAAAAAA : 0xFFFFFFFF;
             context.drawText(renderer, Text.literal(lines[i]), x + 8, textY, color, true);
             textY += 13;
         }
