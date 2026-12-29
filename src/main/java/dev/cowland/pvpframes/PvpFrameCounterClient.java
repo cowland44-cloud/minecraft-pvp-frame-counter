@@ -144,25 +144,33 @@ public class PvpFrameCounterClient implements ClientModInitializer {
     }
 
     private static void renderHud(DrawContext context) {
-        int x = 8, y = 8;
-        context.fill(x - 4, y - 4, x + 190, y + 91, 0xA9000000);
-        context.drawText(MinecraftClient.getInstance().textRenderer, Text.literal("PvP Frame Counter"), x, y, 0x55FFFF, true);
-        y += 14;
-        context.drawText(MinecraftClient.getInstance().textRenderer, Text.literal("Xbows: " + (xbowEnabled ? "ON" : "OFF")
-                + " | avg " + average(xbowTotal, xbowAttempts) + "f | PB " + best(xbowBest)
-                + "f | target " + xbowTarget + "f"), x, y, 0xFFFFFF, true);
-        y += 13;
-        context.drawText(MinecraftClient.getInstance().textRenderer, Text.literal("Crystal D-tap: " + (dtapEnabled ? "ON" : "OFF")
-                + " | avg " + average(dtapTotal, dtapAttempts) + "f | PB " + best(dtapBest)
-                + "f | target " + dtapTarget + "f"), x, y, 0xFFFFFF, true);
-        y += 13;
-        context.drawText(MinecraftClient.getInstance().textRenderer, Text.literal("D-tap crystals: " + crystalsRequired
-                + " | hit " + crystalsHit), x, y, 0xAAAAAA, true);
-        y += 13;
-        context.drawText(MinecraftClient.getInstance().textRenderer, Text.literal("H HUD | J mod | K xbows | L D-tap"), x, y, 0xAAAAAA, true);
-        y += 13;
-        String active = xbowRunning ? "Recording xbow..." : dtapRunning ? "Recording D-tap..." : "Ready";
-        context.drawText(MinecraftClient.getInstance().textRenderer, Text.literal(active), x, y, 0x55FF55, true);
+        MinecraftClient client = MinecraftClient.getInstance();
+        var renderer = client.textRenderer;
+        String[] lines = {
+                "PvP Frame Counter",
+                "Xbows: " + (xbowEnabled ? "ON" : "OFF") + " | avg " + average(xbowTotal, xbowAttempts)
+                        + "f | PB " + best(xbowBest) + "f | target " + xbowTarget + "f",
+                "Crystal D-tap: " + (dtapEnabled ? "ON" : "OFF") + " | avg " + average(dtapTotal, dtapAttempts)
+                        + "f | PB " + best(dtapBest) + "f | target " + dtapTarget + "f",
+                "D-tap crystals: " + crystalsRequired + " | hit " + crystalsHit,
+                "H HUD | J mod | K xbows | L D-tap",
+                xbowRunning ? "Recording xbow..." : dtapRunning ? "Recording D-tap..." : "Ready"
+        };
+
+        int widest = 0;
+        for (String line : lines) widest = Math.max(widest, renderer.getWidth(line));
+        int boxWidth = widest + 16;
+        int boxHeight = lines.length * 13 + 12;
+        int x = (client.getWindow().getScaledWidth() - boxWidth) / 2;
+        int y = 8;
+
+        context.fill(x, y, x + boxWidth, y + boxHeight, 0xC9000000);
+        int textY = y + 6;
+        for (int i = 0; i < lines.length; i++) {
+            int color = i == 0 ? 0x55FFFF : i == lines.length - 1 ? 0x55FF55 : i == 3 || i == 4 ? 0xAAAAAA : 0xFFFFFF;
+            context.drawText(renderer, Text.literal(lines[i]), x + 8, textY, color, true);
+            textY += 13;
+        }
     }
 
     private static int average(int total, int attempts) { return attempts == 0 ? 0 : total / attempts; }
