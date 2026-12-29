@@ -106,13 +106,14 @@ public class PvpFrameCounterClient implements ClientModInitializer {
                 }
                 pendingCrystal = true;
             }
-            if (xbowRunning && xbowStage == CART && stack.isOf(Items.MINECART)
+            if (xbowRunning && (xbowStage == CART || (xbowStage == RAIL && pendingCart))
+                    && stack.isOf(Items.MINECART) && pendingRailPos != null
                     && hit.getBlockPos().isWithinDistance(pendingRailPos, 2.0)) {
                 overloadCartsBefore = new HashSet<>();
                 for (AbstractMinecartEntity cart : world.getEntitiesByClass(AbstractMinecartEntity.class, new Box(pendingRailPos).expand(3.0), e -> true)) overloadCartsBefore.add(cart.getUuid());
                 pendingOverloadCart = true;
             }
-            if (xbowRunning && xbowStage == RAIL && stack.isOf(Items.MINECART)) {
+            if (xbowRunning && xbowStage == RAIL && stack.isOf(Items.MINECART) && !pendingCart) {
                 cartsBeforePlacement = new HashSet<>();
                 for (AbstractMinecartEntity cart : world.getEntitiesByClass(AbstractMinecartEntity.class, new Box(pendingRailPos).expand(3.0), e -> true)) {
                     cartsBeforePlacement.add(cart.getUuid());
