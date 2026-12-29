@@ -45,6 +45,14 @@ public class PvpFrameSettingsScreen extends Screen {
         addSetting(left, y, buttonWidth, h, "Crystals required: " + PvpFrameCounterClient.crystalsRequired + "  -", () -> PvpFrameCounterClient.crystalsRequired = Math.max(1, PvpFrameCounterClient.crystalsRequired - 1));
         addSetting(right, y, buttonWidth, h, "Crystals required: " + PvpFrameCounterClient.crystalsRequired + "  +", () -> PvpFrameCounterClient.crystalsRequired = Math.min(10, PvpFrameCounterClient.crystalsRequired + 1));
 
+        y += 27;
+        addSetting(left, y, buttonWidth, h, "Xbow limit: " + PvpFrameCounterClient.xbowTimeLimitSeconds + "s  -", () -> PvpFrameCounterClient.xbowTimeLimitSeconds = Math.max(1, PvpFrameCounterClient.xbowTimeLimitSeconds - 1));
+        addSetting(right, y, buttonWidth, h, "Xbow limit: " + PvpFrameCounterClient.xbowTimeLimitSeconds + "s  +", () -> PvpFrameCounterClient.xbowTimeLimitSeconds = Math.min(60, PvpFrameCounterClient.xbowTimeLimitSeconds + 1));
+
+        y += 27;
+        addSetting(left, y, buttonWidth, h, "D-tap limit: " + PvpFrameCounterClient.dtapTimeLimitSeconds + "s  -", () -> PvpFrameCounterClient.dtapTimeLimitSeconds = Math.max(1, PvpFrameCounterClient.dtapTimeLimitSeconds - 1));
+        addSetting(right, y, buttonWidth, h, "D-tap limit: " + PvpFrameCounterClient.dtapTimeLimitSeconds + "s  +", () -> PvpFrameCounterClient.dtapTimeLimitSeconds = Math.min(60, PvpFrameCounterClient.dtapTimeLimitSeconds + 1));
+
         addDrawableChild(ButtonWidget.builder(Text.literal("Done"), b -> {
             PvpFrameCounterClient.saveStats();
             this.close();
@@ -65,7 +73,7 @@ public class PvpFrameSettingsScreen extends Screen {
         super.render(context, mouseX, mouseY, delta);
         context.drawCenteredTextWithShadow(this.textRenderer, this.title, this.width / 2, 18, 0xFFFFFFFF);
         context.drawCenteredTextWithShadow(this.textRenderer,
-                Text.literal("Targets are example frame goals; adjust them to your preference."),
+                Text.literal("Time limits are seconds; timed-out attempts are ignored. Targets are example frame goals."),
                 this.width / 2, 34, 0xFFAAAAAA);
         context.drawCenteredTextWithShadow(this.textRenderer,
                 Text.literal("Crossbow average: " + PvpFrameCounterClient.xbowAverageText()
