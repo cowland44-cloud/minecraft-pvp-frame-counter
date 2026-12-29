@@ -86,7 +86,7 @@ public class PvpFrameSettingsScreen extends Screen {
                         + "   Personal best: " + PvpFrameCounterClient.dtapBestText()),
                 this.width / 2, this.height - 55, 0xFFFFFFFF);
         context.drawCenteredTextWithShadow(this.textRenderer,
-                Text.literal("Press O to open settings | H toggles HUD"),
+                Text.literal("Keys: O settings | H HUD | J mod | K crossbow | L D-tap"),
                 this.width / 2, this.height - 43, 0xFFAAAAAA);
     }
 
