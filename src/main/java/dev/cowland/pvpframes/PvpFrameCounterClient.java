@@ -50,7 +50,7 @@ public class PvpFrameCounterClient implements ClientModInitializer {
     private static int xbowStage, dtapStage;
     private static boolean xbowRunning, dtapRunning;
     private static int xbowStart, dtapStart, crystalsHit;
-    private static long xbowStartedAt, dtapStartedAt;
+    private static long xbowStartedAt, dtapStartedAt, pendingRailAtNanos;
     private static BlockPos pendingRailPos, pendingObsidianPos;
     private static boolean pendingRail, pendingCart, pendingObsidian, pendingCrystal;
     private static UUID cartUuid, crystalUuid;
@@ -59,6 +59,9 @@ public class PvpFrameCounterClient implements ClientModInitializer {
     private static AbstractMinecartEntity trackedCart;
     private static EndCrystalEntity trackedCrystal;
     private static boolean crossbowWasCharged, crossbowFired, cartExploded, igniteAttempted;
+    private static boolean pendingOverloadCart, xbowOverload;
+    private static Set<UUID> overloadCartsBefore = new HashSet<>();
+    private static int overloadAttempts, overloadTotal, overloadBest = Integer.MAX_VALUE;
     private static int xbowAttempts, xbowTotal, xbowBest = Integer.MAX_VALUE;
     private static int dtapAttempts, dtapTotal, dtapBest = Integer.MAX_VALUE;
     private static String lastResultText = "";
@@ -88,6 +91,7 @@ public class PvpFrameCounterClient implements ClientModInitializer {
             ItemStack stack = player.getStackInHand(hand);
             if (xbowEnabled && stack.getItem() instanceof BlockItem blockItem && blockItem.getBlock() instanceof AbstractRailBlock) {
                 pendingRailPos = hit.getBlockPos().offset(hit.getSide());
+                pendingRailAtNanos = System.nanoTime();
                 pendingRail = true;
             }
             if (dtapRunning && dtapStage == HIT && stack.getItem() instanceof BlockItem blockItem
@@ -101,6 +105,12 @@ public class PvpFrameCounterClient implements ClientModInitializer {
                     crystalsBeforePlacement.add(crystal.getUuid());
                 }
                 pendingCrystal = true;
+            }
+            if (xbowRunning && xbowStage == CART && stack.isOf(Items.MINECART)
+                    && hit.getBlockPos().isWithinDistance(pendingRailPos, 2.0)) {
+                overloadCartsBefore = new HashSet<>();
+                for (AbstractMinecartEntity cart : world.getEntitiesByClass(AbstractMinecartEntity.class, new Box(pendingRailPos).expand(3.0), e -> true)) overloadCartsBefore.add(cart.getUuid());
+                pendingOverloadCart = true;
             }
             if (xbowRunning && xbowStage == RAIL && stack.isOf(Items.MINECART)) {
                 cartsBeforePlacement = new HashSet<>();
@@ -153,15 +163,23 @@ public class PvpFrameCounterClient implements ClientModInitializer {
                     resetXbow();
                     xbowRunning = true; xbowStage = RAIL;
                     xbowStart = (int) renderedFrames;
-                    xbowStartedAt = now;
+                    xbowStartedAt = pendingRailAtNanos;
                     showResult("Xbow: rail placed");
                 }
             }
             if (xbowRunning) {
-                if (!enabled || !xbowEnabled || now - xbowStartedAt >= xbowTimeLimitMillis * 1_000_000L) {
+                if (!enabled || !xbowEnabled || now - xbowStartedAt >= (xbowTimeLimitMillis + 50L) * 1_000_000L) {
                     resetXbow();
                     showResult("Xbow timed out / cancelled");
                 } else {
+                    if (pendingOverloadCart) {
+                        pendingOverloadCart = false;
+                        var extraCarts = client.world.getEntitiesByClass(AbstractMinecartEntity.class, new Box(pendingRailPos).expand(3.0), e -> true);
+                        if (extraCarts.stream().anyMatch(cart -> !overloadCartsBefore.contains(cart.getUuid()))) {
+                            xbowOverload = true;
+                            showResult("Xbow OVERLOAD detected");
+                        }
+                    }
                     if (pendingCart) {
                         pendingCart = false;
                         var carts = client.world.getEntitiesByClass(AbstractMinecartEntity.class,
@@ -211,7 +229,7 @@ public class PvpFrameCounterClient implements ClientModInitializer {
                 }
             }
             if (dtapRunning) {
-                if (!enabled || !dtapEnabled || now - dtapStartedAt >= dtapTimeLimitMillis * 1_000_000L) {
+                if (!enabled || !dtapEnabled || now - dtapStartedAt >= (dtapTimeLimitMillis + 50L) * 1_000_000L) {
                     resetDtap();
                     showResult("D-tap timed out / cancelled");
                 } else if (dtapStage == CRYSTAL && trackedCrystal != null
@@ -242,6 +260,7 @@ public class PvpFrameCounterClient implements ClientModInitializer {
     private static void resetXbow() {
         xbowRunning = false; xbowStage = IDLE; pendingRail = false; pendingCart = false;
         pendingRailPos = null; cartUuid = null; trackedCart = null;
+        pendingOverloadCart = false; xbowOverload = false;
         crossbowWasCharged = false; crossbowFired = false; cartExploded = false; igniteAttempted = false;
     }
 
@@ -253,8 +272,13 @@ public class PvpFrameCounterClient implements ClientModInitializer {
     private static void finishXbow(int frames) {
         xbowRunning = false; xbowStage = IDLE;
         if (frames <= 0) return;
-        xbowAttempts++; xbowTotal += frames; xbowBest = Math.min(xbowBest, frames);
-        showResult("Crossbow completed: " + frames + " frames");
+        if (xbowOverload) {
+            overloadAttempts++; overloadTotal += frames; overloadBest = Math.min(overloadBest, frames);
+            showResult("Xbow OVERLOAD: " + frames + " frames");
+        } else {
+            xbowAttempts++; xbowTotal += frames; xbowBest = Math.min(xbowBest, frames);
+            showResult("Crossbow completed: " + frames + " frames");
+        }
         saveStats();
     }
 
@@ -293,6 +317,8 @@ public class PvpFrameCounterClient implements ClientModInitializer {
     }
 
     static String xbowAverageText() { return xbowAttempts == 0 ? "--" : xbowTotal / xbowAttempts + "f"; }
+    static String overloadAverageText() { return overloadAttempts == 0 ? "--" : overloadTotal / overloadAttempts + "f"; }
+    static String overloadBestText() { return best(overloadBest) + "f"; }
     static String dtapAverageText() { return dtapAttempts == 0 ? "--" : dtapTotal / dtapAttempts + "f"; }
     static String xbowBestText() { return best(xbowBest) + "f"; }
     static String dtapBestText() { return best(dtapBest) + "f"; }
@@ -308,6 +334,9 @@ public class PvpFrameCounterClient implements ClientModInitializer {
             dtapAttempts = Integer.parseInt(p.getProperty("dtapAttempts", "0"));
             dtapTotal = Integer.parseInt(p.getProperty("dtapTotal", "0"));
             dtapBest = Integer.parseInt(p.getProperty("dtapBest", "-1")); if (dtapBest < 0) dtapBest = Integer.MAX_VALUE;
+            overloadAttempts = Integer.parseInt(p.getProperty("overloadAttempts", "0"));
+            overloadTotal = Integer.parseInt(p.getProperty("overloadTotal", "0"));
+            overloadBest = Integer.parseInt(p.getProperty("overloadBest", "-1")); if (overloadBest < 0) overloadBest = Integer.MAX_VALUE;
             xbowTarget = Integer.parseInt(p.getProperty("xbowTarget", "20"));
             dtapTarget = Integer.parseInt(p.getProperty("dtapTarget", "30"));
             xbowTimeLimitMillis = Integer.parseInt(p.getProperty("xbowTimeLimitMillis", "500"));
@@ -322,6 +351,9 @@ public class PvpFrameCounterClient implements ClientModInitializer {
         p.setProperty("xbowBest", Integer.toString(xbowBest == Integer.MAX_VALUE ? -1 : xbowBest));
         p.setProperty("dtapAttempts", Integer.toString(dtapAttempts)); p.setProperty("dtapTotal", Integer.toString(dtapTotal));
         p.setProperty("dtapBest", Integer.toString(dtapBest == Integer.MAX_VALUE ? -1 : dtapBest));
+        p.setProperty("overloadAttempts", Integer.toString(overloadAttempts));
+        p.setProperty("overloadTotal", Integer.toString(overloadTotal));
+        p.setProperty("overloadBest", Integer.toString(overloadBest == Integer.MAX_VALUE ? -1 : overloadBest));
         p.setProperty("xbowTarget", Integer.toString(xbowTarget)); p.setProperty("dtapTarget", Integer.toString(dtapTarget));
         p.setProperty("xbowTimeLimitMillis", Integer.toString(xbowTimeLimitMillis));
         p.setProperty("dtapTimeLimitMillis", Integer.toString(dtapTimeLimitMillis));
