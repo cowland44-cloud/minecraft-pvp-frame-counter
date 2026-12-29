@@ -86,6 +86,10 @@ public class PvpFrameSettingsScreen extends Screen {
                         + "   Personal best: " + PvpFrameCounterClient.dtapBestText()),
                 this.width / 2, this.height - 55, 0xFFFFFFFF);
         context.drawCenteredTextWithShadow(this.textRenderer,
+                Text.literal("Overload average: " + PvpFrameCounterClient.overloadAverageText()
+                        + "   Personal best: " + PvpFrameCounterClient.overloadBestText()),
+                this.width / 2, this.height - 82, 0xFFFFAA55);
+        context.drawCenteredTextWithShadow(this.textRenderer,
                 Text.literal("Keys: O settings | H HUD | J mod | K crossbow | L D-tap"),
                 this.width / 2, this.height - 43, 0xFFAAAAAA);
     }
