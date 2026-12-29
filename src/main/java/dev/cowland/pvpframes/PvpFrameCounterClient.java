@@ -200,13 +200,19 @@ public class PvpFrameCounterClient implements ClientModInitializer {
                         showResult("Xbow: cart ignited");
                     }
 
-                    // Watch the crossbow from the moment the cart is placed, not only after ignition.
-                    // This catches shots where the crossbow was charged/fired before the ignition
-                    // state was noticed by the next client tick.
-                    if (xbowStage == CART || xbowStage == IGNITED || xbowStage == WAIT_XBOW_AND_EXPLOSION) {
+                    // Track charging from the start of the sequence. Players often load the
+                    // crossbow before placing the rail/cart, so starting this watcher at CART
+                    // misses the charged -> fired transition entirely.
+                    if (xbowStage == RAIL || xbowStage == CART || xbowStage == IGNITED || xbowStage == WAIT_XBOW_AND_EXPLOSION) {
                         boolean chargedNow = hasChargedCrossbow(client.player);
-                        if (chargedNow) crossbowWasCharged = true;
-                        if (crossbowWasCharged && !chargedNow) crossbowFired = true;
+                        if (chargedNow) {
+                            crossbowWasCharged = true;
+                        } else if (crossbowWasCharged) {
+                            // Only accept the shot once the cart has been placed. A shot made
+                            // during the rail setup must not count as the xbow shot.
+                            if (xbowStage != RAIL) crossbowFired = true;
+                            crossbowWasCharged = false;
+                        }
 
                         if (trackedCart != null && (trackedCart.isRemoved() || client.world.getEntity(cartUuid) == null)) {
                             cartExploded = true;
