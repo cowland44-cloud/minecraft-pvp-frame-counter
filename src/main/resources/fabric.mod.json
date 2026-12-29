@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "pvpframes",
+  "version": "${version}",
+  "name": "PvP Frame Counter",
+  "description": "Measures Minecraft PvP technique timings in rendered frames.",
+  "authors": ["Cowland"],
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.cowland.pvpframes.PvpFrameCounterClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.18.0",
+    "minecraft": "~1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
