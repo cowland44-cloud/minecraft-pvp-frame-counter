@@ -34,6 +34,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Properties;
 import java.util.UUID;
+import java.util.HashSet;
+import java.util.Set;
 
 public class PvpFrameCounterClient implements ClientModInitializer {
     private static long renderedFrames;
@@ -52,6 +54,8 @@ public class PvpFrameCounterClient implements ClientModInitializer {
     private static BlockPos pendingRailPos, pendingObsidianPos;
     private static boolean pendingRail, pendingCart, pendingObsidian, pendingCrystal;
     private static UUID cartUuid, crystalUuid;
+    private static Set<UUID> cartsBeforePlacement = new HashSet<>();
+    private static Set<UUID> crystalsBeforePlacement = new HashSet<>();
     private static AbstractMinecartEntity trackedCart;
     private static EndCrystalEntity trackedCrystal;
     private static boolean crossbowWasCharged, crossbowFired, cartExploded, igniteAttempted;
@@ -82,7 +86,7 @@ public class PvpFrameCounterClient implements ClientModInitializer {
         UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
             if (!enabled || !world.isClient() || player != MinecraftClient.getInstance().player) return ActionResult.PASS;
             ItemStack stack = player.getStackInHand(hand);
-            if (stack.getItem() instanceof BlockItem blockItem && blockItem.getBlock() instanceof AbstractRailBlock) {
+            if (xbowEnabled && stack.getItem() instanceof BlockItem blockItem && blockItem.getBlock() instanceof AbstractRailBlock) {
                 pendingRailPos = hit.getBlockPos().offset(hit.getSide());
                 pendingRail = true;
             }
@@ -92,9 +96,19 @@ public class PvpFrameCounterClient implements ClientModInitializer {
                 pendingObsidian = true;
             } else if (dtapRunning && dtapStage == OBSIDIAN && stack.isOf(Items.END_CRYSTAL)
                     && hit.getBlockPos().equals(pendingObsidianPos)) {
+                crystalsBeforePlacement = new HashSet<>();
+                for (EndCrystalEntity crystal : world.getEntitiesByClass(EndCrystalEntity.class, new Box(pendingObsidianPos).expand(3.0), e -> true)) {
+                    crystalsBeforePlacement.add(crystal.getUuid());
+                }
                 pendingCrystal = true;
             }
-            if (xbowRunning && xbowStage == RAIL && stack.isOf(Items.MINECART)) pendingCart = true;
+            if (xbowRunning && xbowStage == RAIL && stack.isOf(Items.MINECART)) {
+                cartsBeforePlacement = new HashSet<>();
+                for (AbstractMinecartEntity cart : world.getEntitiesByClass(AbstractMinecartEntity.class, new Box(pendingRailPos).expand(3.0), e -> true)) {
+                    cartsBeforePlacement.add(cart.getUuid());
+                }
+                pendingCart = true;
+            }
             return ActionResult.PASS;
         });
 
@@ -153,7 +167,9 @@ public class PvpFrameCounterClient implements ClientModInitializer {
                         var carts = client.world.getEntitiesByClass(AbstractMinecartEntity.class,
                                 new Box(pendingRailPos).expand(2.5), e -> true);
                         if (!carts.isEmpty()) {
-                            trackedCart = carts.get(0);
+                            trackedCart = carts.stream().filter(cart -> !cartsBeforePlacement.contains(cart.getUuid())).findFirst().orElse(null);
+                        }
+                        if (trackedCart != null) {
                             cartUuid = trackedCart.getUuid();
                             xbowStage = CART;
                             showResult("Xbow: cart placed");
@@ -186,7 +202,9 @@ public class PvpFrameCounterClient implements ClientModInitializer {
                 var crystals = client.world.getEntitiesByClass(EndCrystalEntity.class,
                         new Box(pendingObsidianPos).expand(2.0), e -> true);
                 if (!crystals.isEmpty()) {
-                    trackedCrystal = crystals.get(0);
+                    trackedCrystal = crystals.stream().filter(crystal -> !crystalsBeforePlacement.contains(crystal.getUuid())).findFirst().orElse(null);
+                }
+                if (trackedCrystal != null) {
                     crystalUuid = trackedCrystal.getUuid();
                     dtapStage = CRYSTAL;
                     showResult("D-tap: crystal placed");
