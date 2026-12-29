@@ -54,7 +54,7 @@ public class PvpFrameCounterClient implements ClientModInitializer {
     private static UUID cartUuid, crystalUuid;
     private static AbstractMinecartEntity trackedCart;
     private static EndCrystalEntity trackedCrystal;
-    private static boolean crossbowWasCharged, crossbowFired, cartExploded;
+    private static boolean crossbowWasCharged, crossbowFired, cartExploded, igniteAttempted;
     private static int xbowAttempts, xbowTotal, xbowBest = Integer.MAX_VALUE;
     private static int dtapAttempts, dtapTotal, dtapBest = Integer.MAX_VALUE;
     private static String lastResultText = "";
@@ -80,7 +80,7 @@ public class PvpFrameCounterClient implements ClientModInitializer {
 
         // Stage 1: successfully place a rail. The next client tick verifies the block exists.
         UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
-            if (!enabled || !xbowEnabled || !world.isClient() || player != MinecraftClient.getInstance().player) return ActionResult.PASS;
+            if (!enabled || !world.isClient() || player != MinecraftClient.getInstance().player) return ActionResult.PASS;
             ItemStack stack = player.getStackInHand(hand);
             if (stack.getItem() instanceof BlockItem blockItem && blockItem.getBlock() instanceof AbstractRailBlock) {
                 pendingRailPos = hit.getBlockPos().offset(hit.getSide());
@@ -105,6 +105,7 @@ public class PvpFrameCounterClient implements ClientModInitializer {
                     && cartUuid != null && cartUuid.equals(cart.getUuid())
                     && player.getStackInHand(hand).isOf(Items.FLINT_AND_STEEL)) {
                 // The next tick verifies that ignition actually took effect.
+                igniteAttempted = true;
                 trackedCart = cart;
             }
             return ActionResult.PASS;
@@ -158,7 +159,7 @@ public class PvpFrameCounterClient implements ClientModInitializer {
                             showResult("Xbow: cart placed");
                         }
                     }
-                    if (xbowStage == CART && trackedCart != null && trackedCart.isOnFire()) {
+                    if (xbowStage == CART && igniteAttempted && trackedCart != null && trackedCart.isOnFire()) {
                         xbowStage = IGNITED;
                         crossbowWasCharged = hasChargedCrossbow(client.player);
                         showResult("Xbow: cart ignited");
@@ -223,7 +224,7 @@ public class PvpFrameCounterClient implements ClientModInitializer {
     private static void resetXbow() {
         xbowRunning = false; xbowStage = IDLE; pendingRail = false; pendingCart = false;
         pendingRailPos = null; cartUuid = null; trackedCart = null;
-        crossbowWasCharged = false; crossbowFired = false; cartExploded = false;
+        crossbowWasCharged = false; crossbowFired = false; cartExploded = false; igniteAttempted = false;
     }
 
     private static void resetDtap() {
