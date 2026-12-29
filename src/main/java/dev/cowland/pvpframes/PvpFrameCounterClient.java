@@ -15,7 +15,8 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.decoration.EndCrystalEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
-import net.minecraft.item.RailItem;
+import net.minecraft.block.AbstractRailBlock;
+import net.minecraft.item.BlockItem;
 import net.minecraft.text.Text;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
@@ -71,7 +72,7 @@ public class PvpFrameCounterClient implements ClientModInitializer {
         UseBlockCallback.EVENT.register((player, world, hand, hitResult) -> {
             if (enabled && xbowEnabled && !world.isClient() && false) return ActionResult.PASS;
             if (enabled && xbowEnabled && world.isClient() && player == MinecraftClient.getInstance().player
-                    && player.getStackInHand(hand).getItem() instanceof RailItem) {
+                    && player.getStackInHand(hand).getItem() instanceof BlockItem blockItem && blockItem.getBlock() instanceof AbstractRailBlock) {
                 xbowRunning = true;
                 xbowStart = (int) renderedFrames;
                 arrowsBeforeShot = countArrows(player);
