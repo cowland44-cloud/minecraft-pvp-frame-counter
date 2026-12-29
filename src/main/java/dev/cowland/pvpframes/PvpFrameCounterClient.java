@@ -197,9 +197,19 @@ public class PvpFrameCounterClient implements ClientModInitializer {
                             showResult("Xbow: cart placed");
                         }
                     }
-                    if (xbowStage == CART && igniteAttempted && trackedCart != null && trackedCart.isOnFire()) {
-                        xbowStage = IGNITED;
-                        showResult("Xbow: cart ignited");
+                    if (xbowStage == CART && igniteAttempted && cartUuid != null) {
+                        // Reacquire the cart from the client world every tick. This avoids
+                        // relying on the entity instance captured by the interaction callback
+                        // while the server's ignition update is still syncing to the client.
+                        Entity currentCart = client.world.getEntity(cartUuid);
+                        if (currentCart instanceof AbstractMinecartEntity currentMinecart) {
+                            trackedCart = currentMinecart;
+                            if (currentMinecart.isOnFire()) {
+                                igniteAttempted = false;
+                                xbowStage = IGNITED;
+                                showResult("Xbow: cart ignited");
+                            }
+                        }
                     }
 
                     // Track charging from the start of the sequence. Players often load the
