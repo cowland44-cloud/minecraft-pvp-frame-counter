@@ -169,7 +169,7 @@ public class PvpFrameCounterClient implements ClientModInitializer {
                 }
             }
             if (xbowRunning) {
-                if (!enabled || !xbowEnabled || now - xbowStartedAt >= (xbowTimeLimitMillis + 50L) * 1_000_000L) {
+                if (!enabled || !xbowEnabled || now - xbowStartedAt >= xbowTimeLimitMillis * 1_000_000L) {
                     resetXbow();
                     showResult("Xbow timed out / cancelled");
                 } else {
@@ -204,7 +204,7 @@ public class PvpFrameCounterClient implements ClientModInitializer {
                         if (crossbowWasCharged && !hasChargedCrossbow(client.player)) crossbowFired = true;
                         if (trackedCart != null && (trackedCart.isRemoved() || client.world.getEntity(cartUuid) == null)) cartExploded = true;
                         xbowStage = WAIT_XBOW_AND_EXPLOSION;
-                        if (crossbowFired && cartExploded) finishXbow((int) renderedFrames - xbowStart);
+                        if (crossbowFired && cartExploded) finishXbow((int) renderedFrames - xbowStart, (now - xbowStartedAt) / 1_000_000L);
                     }
                 }
             }
@@ -230,14 +230,14 @@ public class PvpFrameCounterClient implements ClientModInitializer {
                 }
             }
             if (dtapRunning) {
-                if (!enabled || !dtapEnabled || now - dtapStartedAt >= (dtapTimeLimitMillis + 50L) * 1_000_000L) {
+                if (!enabled || !dtapEnabled || now - dtapStartedAt >= dtapTimeLimitMillis * 1_000_000L) {
                     resetDtap();
                     showResult("D-tap timed out / cancelled");
                 } else if (dtapStage == CRYSTAL && trackedCrystal != null
                         && (trackedCrystal.isRemoved() || client.world.getEntity(crystalUuid) == null)) {
                     crystalsHit++;
                     if (crystalsHit >= crystalsRequired) {
-                        finishDtap((int) renderedFrames - dtapStart);
+                        finishDtap((int) renderedFrames - dtapStart, (now - dtapStartedAt) / 1_000_000L);
                     } else {
                         dtapStage = OBSIDIAN;
                         trackedCrystal = null;
@@ -270,26 +270,28 @@ public class PvpFrameCounterClient implements ClientModInitializer {
         pendingObsidianPos = null; crystalUuid = null; trackedCrystal = null; crystalsHit = 0;
     }
 
-    private static void finishXbow(int frames) {
+    private static void finishXbow(int frames, long elapsedMillis) {
         xbowRunning = false; xbowStage = IDLE;
         if (frames <= 0) return;
         if (xbowOverload) {
             overloadAttempts++; overloadTotal += frames; overloadBest = Math.min(overloadBest, frames);
-            showResult("Xbow OVERLOAD: " + frames + " frames");
+            showResult("Xbow OVERLOAD: " + frames + "f | " + formatElapsed(elapsedMillis));
         } else {
             xbowAttempts++; xbowTotal += frames; xbowBest = Math.min(xbowBest, frames);
-            showResult("Crossbow completed: " + frames + " frames");
+            showResult("Crossbow completed: " + frames + "f | " + formatElapsed(elapsedMillis));
         }
         saveStats();
     }
 
-    private static void finishDtap(int frames) {
+    private static void finishDtap(int frames, long elapsedMillis) {
         dtapRunning = false; dtapStage = IDLE;
         if (frames <= 0) return;
         dtapAttempts++; dtapTotal += frames; dtapBest = Math.min(dtapBest, frames);
-        showResult("Crystal D-tap completed: " + frames + " frames");
+        showResult("Crystal D-tap completed: " + frames + "f | " + formatElapsed(elapsedMillis));
         saveStats();
     }
+
+    private static String formatElapsed(long millis) { return String.format(java.util.Locale.ROOT, "%.3fs", millis / 1000.0); }
 
     private static void showResult(String message) {
         lastResultText = message;
@@ -300,8 +302,8 @@ public class PvpFrameCounterClient implements ClientModInitializer {
         MinecraftClient client = MinecraftClient.getInstance();
         var renderer = client.textRenderer;
         String line;
-        if (xbowRunning) line = "Xbow " + xbowStageName() + " | " + ((int) renderedFrames - xbowStart) + "f";
-        else if (dtapRunning) line = "D-tap " + dtapStageName() + " | " + ((int) renderedFrames - dtapStart) + "f (" + crystalsHit + "/" + crystalsRequired + ")";
+        if (xbowRunning) line = "Xbow " + xbowStageName() + " | " + ((int) renderedFrames - xbowStart) + "f | " + formatElapsed((System.nanoTime() - xbowStartedAt) / 1_000_000L);
+        else if (dtapRunning) line = "D-tap " + dtapStageName() + " | " + ((int) renderedFrames - dtapStart) + "f | " + formatElapsed((System.nanoTime() - dtapStartedAt) / 1_000_000L) + " (" + crystalsHit + "/" + crystalsRequired + ")";
         else if (System.nanoTime() < lastResultUntilNanos) line = lastResultText;
         else line = enabled ? "PvP Frames | Xbow PB " + best(xbowBest) + "f | D-tap PB " + best(dtapBest) + "f" : "PvP Frames: OFF";
         int width = renderer.getWidth(line) + 16;
