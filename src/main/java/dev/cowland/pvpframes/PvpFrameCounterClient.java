@@ -32,23 +32,23 @@ import java.util.Properties;
 
 public class PvpFrameCounterClient implements ClientModInitializer {
     private static long renderedFrames = 0;
-    private static boolean enabled = true;
-    private static boolean hudVisible = true;
-    private static boolean xbowEnabled = true;
-    private static boolean dtapEnabled = true;
+    static boolean enabled = true;
+    static boolean hudVisible = true;
+    static boolean xbowEnabled = true;
+    static boolean dtapEnabled = true;
     private static boolean xbowRunning = false;
     private static boolean dtapRunning = false;
     private static int xbowStart = 0;
     private static int dtapStart = 0;
     private static int crystalsHit = 0;
-    private static int crystalsRequired = 2;
+    static int crystalsRequired = 2;
     private static int arrowsBeforeShot = -1;
     private static int xbowAttempts = 0, xbowTotal = 0, xbowBest = Integer.MAX_VALUE;
     private static int dtapAttempts = 0, dtapTotal = 0, dtapBest = Integer.MAX_VALUE;
-    private static int xbowTarget = 20, dtapTarget = 30; // Example targets; editable in config file.
+    static int xbowTarget = 20, dtapTarget = 30; // Example targets.
     private static Path configPath;
 
-    private static KeyBinding hudKey, modKey, xbowKey, dtapKey;
+    private static KeyBinding hudKey, modKey, xbowKey, dtapKey, settingsKey;
 
     @Override
     public void onInitializeClient() {
@@ -63,6 +63,8 @@ public class PvpFrameCounterClient implements ClientModInitializer {
                 "key.pvpframes.toggle_xbow", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_K, KeyBinding.Category.MISC));
         dtapKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.pvpframes.toggle_dtap", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_L, KeyBinding.Category.MISC));
+        settingsKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                "key.pvpframes.open_settings", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_O, KeyBinding.Category.MISC));
 
         HudRenderCallback.EVENT.register((context, tickCounter) -> {
             renderedFrames++;
@@ -102,6 +104,7 @@ public class PvpFrameCounterClient implements ClientModInitializer {
             while (modKey.wasPressed()) enabled = !enabled;
             while (xbowKey.wasPressed()) xbowEnabled = !xbowEnabled;
             while (dtapKey.wasPressed()) dtapEnabled = !dtapEnabled;
+            while (settingsKey.wasPressed()) client.setScreen(new PvpFrameSettingsScreen(client.currentScreen));
 
             if (client.player == null) return;
             if (!enabled || !xbowEnabled) {
@@ -146,32 +149,22 @@ public class PvpFrameCounterClient implements ClientModInitializer {
     private static void renderHud(DrawContext context) {
         MinecraftClient client = MinecraftClient.getInstance();
         var renderer = client.textRenderer;
-        String[] lines = {
-                "PvP Frame Counter",
-                "Xbows: " + (xbowEnabled ? "ON" : "OFF") + " | avg " + average(xbowTotal, xbowAttempts)
-                        + "f | PB " + best(xbowBest) + "f | target " + xbowTarget + "f",
-                "Crystal D-tap: " + (dtapEnabled ? "ON" : "OFF") + " | avg " + average(dtapTotal, dtapAttempts)
-                        + "f | PB " + best(dtapBest) + "f | target " + dtapTarget + "f",
-                "D-tap crystals: " + crystalsRequired + " | hit " + crystalsHit,
-                "H HUD | J mod | K xbows | L D-tap",
-                xbowRunning ? "Recording xbow..." : dtapRunning ? "Recording D-tap..." : "Ready"
-        };
-
-        int widest = 0;
-        for (String line : lines) widest = Math.max(widest, renderer.getWidth(line));
-        int boxWidth = widest + 16;
-        int boxHeight = lines.length * 13 + 12;
+        String line;
+        if (!enabled) line = "PvP Frames: OFF";
+        else if (xbowRunning) line = "Xbow: " + ((int) renderedFrames - xbowStart) + " frames";
+        else if (dtapRunning) line = "Crystal D-tap: " + ((int) renderedFrames - dtapStart) + " frames (" + crystalsHit + "/" + crystalsRequired + ")";
+        else line = "PvP Frames | Xbow PB " + best(xbowBest) + "f | D-tap PB " + best(dtapBest) + "f";
+        int boxWidth = renderer.getWidth(line) + 16;
         int x = (client.getWindow().getScaledWidth() - boxWidth) / 2;
         int y = 8;
-
-        context.fill(x, y, x + boxWidth, y + boxHeight, 0xC9000000);
-        int textY = y + 6;
-        for (int i = 0; i < lines.length; i++) {
-            int color = i == 0 ? 0xFF55FFFF : i == lines.length - 1 ? 0xFF55FF55 : i == 3 || i == 4 ? 0xFFAAAAAA : 0xFFFFFFFF;
-            context.drawText(renderer, Text.literal(lines[i]), x + 8, textY, color, true);
-            textY += 13;
-        }
+        context.fill(x, y, x + boxWidth, y + 25, 0xC9000000);
+        context.drawText(renderer, Text.literal(line), x + 8, y + 8, 0xFFFFFFFF, true);
     }
+
+    static String xbowAverageText() { return xbowAttempts == 0 ? "--" : average(xbowTotal, xbowAttempts) + "f"; }
+    static String dtapAverageText() { return dtapAttempts == 0 ? "--" : average(dtapTotal, dtapAttempts) + "f"; }
+    static String xbowBestText() { return best(xbowBest) + "f"; }
+    static String dtapBestText() { return best(dtapBest) + "f"; }
 
     private static int average(int total, int attempts) { return attempts == 0 ? 0 : total / attempts; }
     private static String best(int best) { return best == Integer.MAX_VALUE ? "--" : Integer.toString(best); }
@@ -196,7 +189,7 @@ public class PvpFrameCounterClient implements ClientModInitializer {
         } catch (Exception ignored) { }
     }
 
-    private static void saveStats() {
+    static void saveStats() {
         Properties p = new Properties();
         p.setProperty("xbowAttempts", Integer.toString(xbowAttempts));
         p.setProperty("xbowTotal", Integer.toString(xbowTotal));
