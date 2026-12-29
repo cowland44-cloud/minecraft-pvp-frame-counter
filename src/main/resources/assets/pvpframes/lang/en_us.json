@@ -1,0 +1,7 @@
+{
+  "key.pvpframes.toggle_hud": "Toggle PvP Frame HUD",
+  "key.pvpframes.toggle_mod": "Toggle PvP Frame Counter",
+  "key.pvpframes.toggle_xbow": "Toggle Crossbow Tracking",
+  "key.pvpframes.toggle_dtap": "Toggle Crystal D-tap Tracking",
+  "key.pvpframes.open_settings": "Open PvP Frame Settings"
+}
