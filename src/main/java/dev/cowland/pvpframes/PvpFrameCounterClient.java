@@ -46,6 +46,8 @@ public class PvpFrameCounterClient implements ClientModInitializer {
     private static int xbowAttempts = 0, xbowTotal = 0, xbowBest = Integer.MAX_VALUE;
     private static int dtapAttempts = 0, dtapTotal = 0, dtapBest = Integer.MAX_VALUE;
     static int xbowTarget = 20, dtapTarget = 30; // Example targets.
+    static int xbowTimeLimitSeconds = 5, dtapTimeLimitSeconds = 5;
+    private static long xbowStartedAtNanos = 0, dtapStartedAtNanos = 0;
     private static Path configPath;
 
     private static KeyBinding hudKey, modKey, xbowKey, dtapKey, settingsKey;
@@ -77,6 +79,7 @@ public class PvpFrameCounterClient implements ClientModInitializer {
                     && player.getStackInHand(hand).getItem() instanceof BlockItem blockItem && blockItem.getBlock() instanceof AbstractRailBlock) {
                 xbowRunning = true;
                 xbowStart = (int) renderedFrames;
+                xbowStartedAtNanos = System.nanoTime();
                 arrowsBeforeShot = countArrows(player);
             }
             return ActionResult.PASS;
@@ -94,6 +97,7 @@ public class PvpFrameCounterClient implements ClientModInitializer {
             } else if (dtapEnabled) {
                 dtapRunning = true;
                 dtapStart = (int) renderedFrames;
+                dtapStartedAtNanos = System.nanoTime();
                 crystalsHit = 0;
             }
             return ActionResult.PASS;
@@ -111,8 +115,13 @@ public class PvpFrameCounterClient implements ClientModInitializer {
                 xbowRunning = false;
                 return;
             }
-            if (xbowRunning && arrowsBeforeShot >= 0 && countArrows(client.player) < arrowsBeforeShot) {
+            if (xbowRunning && System.nanoTime() - xbowStartedAtNanos >= xbowTimeLimitSeconds * 1_000_000_000L) {
+                xbowRunning = false; // Timed-out attempts are not recorded.
+            } else if (xbowRunning && arrowsBeforeShot >= 0 && countArrows(client.player) < arrowsBeforeShot) {
                 finishXbow((int) renderedFrames - xbowStart);
+            }
+            if (dtapRunning && System.nanoTime() - dtapStartedAtNanos >= dtapTimeLimitSeconds * 1_000_000_000L) {
+                dtapRunning = false; // Timed-out attempts are not recorded.
             }
         });
     }
@@ -185,6 +194,8 @@ public class PvpFrameCounterClient implements ClientModInitializer {
             if (dtapBest < 0) dtapBest = Integer.MAX_VALUE;
             xbowTarget = Integer.parseInt(p.getProperty("xbowTarget", "20"));
             dtapTarget = Integer.parseInt(p.getProperty("dtapTarget", "30"));
+            xbowTimeLimitSeconds = Integer.parseInt(p.getProperty("xbowTimeLimitSeconds", "5"));
+            dtapTimeLimitSeconds = Integer.parseInt(p.getProperty("dtapTimeLimitSeconds", "5"));
             crystalsRequired = Integer.parseInt(p.getProperty("crystalsRequired", "2"));
         } catch (Exception ignored) { }
     }
@@ -199,6 +210,8 @@ public class PvpFrameCounterClient implements ClientModInitializer {
         p.setProperty("dtapBest", Integer.toString(dtapBest == Integer.MAX_VALUE ? -1 : dtapBest));
         p.setProperty("xbowTarget", Integer.toString(xbowTarget));
         p.setProperty("dtapTarget", Integer.toString(dtapTarget));
+        p.setProperty("xbowTimeLimitSeconds", Integer.toString(xbowTimeLimitSeconds));
+        p.setProperty("dtapTimeLimitSeconds", Integer.toString(dtapTimeLimitSeconds));
         p.setProperty("crystalsRequired", Integer.toString(crystalsRequired));
         try {
             Files.createDirectories(configPath.getParent());
