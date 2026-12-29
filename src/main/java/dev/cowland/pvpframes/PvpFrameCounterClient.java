@@ -183,13 +183,15 @@ public class PvpFrameCounterClient implements ClientModInitializer {
                         }
                     }
                     if (pendingCart) {
-                        pendingCart = false;
+                        // Keep checking after the placement interaction. The cart may not
+                        // exist in the client world until a later tick due to server sync.
                         var carts = client.world.getEntitiesByClass(AbstractMinecartEntity.class,
-                                new Box(pendingRailPos).expand(2.5), e -> true);
+                                new Box(pendingRailPos).expand(3.0), e -> true);
                         if (!carts.isEmpty()) {
                             trackedCart = carts.stream().filter(cart -> !cartsBeforePlacement.contains(cart.getUuid())).findFirst().orElse(null);
                         }
                         if (trackedCart != null) {
+                            pendingCart = false;
                             cartUuid = trackedCart.getUuid();
                             xbowStage = CART;
                             showResult("Xbow: cart placed");
