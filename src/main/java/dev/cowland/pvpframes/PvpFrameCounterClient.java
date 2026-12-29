@@ -50,7 +50,7 @@ public class PvpFrameCounterClient implements ClientModInitializer {
     private static int xbowStage, dtapStage;
     private static boolean xbowRunning, dtapRunning;
     private static int xbowStart, dtapStart, crystalsHit;
-    private static long xbowStartedAt, dtapStartedAt, pendingRailAtNanos;
+    private static long xbowStartedAt, dtapStartedAt, pendingRailAtNanos;\n    private static int pendingRailAtFrame;
     private static BlockPos pendingRailPos, pendingObsidianPos;
     private static boolean pendingRail, pendingCart, pendingObsidian, pendingCrystal;
     private static UUID cartUuid, crystalUuid;
