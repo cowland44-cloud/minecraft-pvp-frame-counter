@@ -197,15 +197,24 @@ public class PvpFrameCounterClient implements ClientModInitializer {
                     }
                     if (xbowStage == CART && igniteAttempted && trackedCart != null && trackedCart.isOnFire()) {
                         xbowStage = IGNITED;
-                        crossbowWasCharged = hasChargedCrossbow(client.player);
                         showResult("Xbow: cart ignited");
                     }
-                    if (xbowStage == IGNITED || xbowStage == WAIT_XBOW_AND_EXPLOSION) {
-                        if (hasChargedCrossbow(client.player)) crossbowWasCharged = true;
-                        if (crossbowWasCharged && !hasChargedCrossbow(client.player)) crossbowFired = true;
-                        if (trackedCart != null && (trackedCart.isRemoved() || client.world.getEntity(cartUuid) == null)) cartExploded = true;
-                        xbowStage = WAIT_XBOW_AND_EXPLOSION;
-                        if (crossbowFired && cartExploded) finishXbow(framesFromNanos(now - xbowStartedAt), (now - xbowStartedAt) / 1_000_000L);
+
+                    // Watch the crossbow from the moment the cart is placed, not only after ignition.
+                    // This catches shots where the crossbow was charged/fired before the ignition
+                    // state was noticed by the next client tick.
+                    if (xbowStage == CART || xbowStage == IGNITED || xbowStage == WAIT_XBOW_AND_EXPLOSION) {
+                        boolean chargedNow = hasChargedCrossbow(client.player);
+                        if (chargedNow) crossbowWasCharged = true;
+                        if (crossbowWasCharged && !chargedNow) crossbowFired = true;
+
+                        if (trackedCart != null && (trackedCart.isRemoved() || client.world.getEntity(cartUuid) == null)) {
+                            cartExploded = true;
+                        }
+                        if (xbowStage == IGNITED) xbowStage = WAIT_XBOW_AND_EXPLOSION;
+                        if (crossbowFired && cartExploded) {
+                            finishXbow(framesFromNanos(now - xbowStartedAt), (now - xbowStartedAt) / 1_000_000L);
+                        }
                     }
                 }
             }
