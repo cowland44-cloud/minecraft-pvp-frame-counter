@@ -292,7 +292,9 @@ public class PvpFrameCounterClient implements ClientModInitializer {
         saveStats();
     }
 
-    private static int framesFromNanos(long elapsedNanos) { return (int) Math.max(0L, Math.round(elapsedNanos / 20_000_000.0)); }\n\n    private static String formatElapsed(long millis) { return String.format(java.util.Locale.ROOT, "%.3fs", millis / 1000.0); }
+    private static int framesFromNanos(long elapsedNanos) { return (int) Math.max(0L, Math.round(elapsedNanos / 20_000_000.0)); }
+
+    private static String formatElapsed(long millis) { return String.format(java.util.Locale.ROOT, "%.3fs", millis / 1000.0); }
 
     private static void showResult(String message) {
         lastResultText = message;
