@@ -46,18 +46,20 @@ public class PvpFrameSettingsScreen extends Screen {
         addSetting(right, y, buttonWidth, h, "Crystals required: " + PvpFrameCounterClient.crystalsRequired + "  +", () -> PvpFrameCounterClient.crystalsRequired = Math.min(10, PvpFrameCounterClient.crystalsRequired + 1));
 
         y += 27;
-        addSetting(left, y, buttonWidth, h, "Xbow limit: " + PvpFrameCounterClient.xbowTimeLimitSeconds + "s  -", () -> PvpFrameCounterClient.xbowTimeLimitSeconds = Math.max(1, PvpFrameCounterClient.xbowTimeLimitSeconds - 1));
-        addSetting(right, y, buttonWidth, h, "Xbow limit: " + PvpFrameCounterClient.xbowTimeLimitSeconds + "s  +", () -> PvpFrameCounterClient.xbowTimeLimitSeconds = Math.min(60, PvpFrameCounterClient.xbowTimeLimitSeconds + 1));
+        addSetting(left, y, buttonWidth, h, "Xbow limit: " + formatLimit(PvpFrameCounterClient.xbowTimeLimitMillis) + "s  -", () -> PvpFrameCounterClient.xbowTimeLimitMillis = Math.max(500, PvpFrameCounterClient.xbowTimeLimitMillis - 10));
+        addSetting(right, y, buttonWidth, h, "Xbow limit: " + formatLimit(PvpFrameCounterClient.xbowTimeLimitMillis) + "s  +", () -> PvpFrameCounterClient.xbowTimeLimitMillis = Math.min(750, PvpFrameCounterClient.xbowTimeLimitMillis + 10));
 
         y += 27;
-        addSetting(left, y, buttonWidth, h, "D-tap limit: " + PvpFrameCounterClient.dtapTimeLimitSeconds + "s  -", () -> PvpFrameCounterClient.dtapTimeLimitSeconds = Math.max(1, PvpFrameCounterClient.dtapTimeLimitSeconds - 1));
-        addSetting(right, y, buttonWidth, h, "D-tap limit: " + PvpFrameCounterClient.dtapTimeLimitSeconds + "s  +", () -> PvpFrameCounterClient.dtapTimeLimitSeconds = Math.min(60, PvpFrameCounterClient.dtapTimeLimitSeconds + 1));
+        addSetting(left, y, buttonWidth, h, "D-tap limit: " + formatLimit(PvpFrameCounterClient.dtapTimeLimitMillis) + "s  -", () -> PvpFrameCounterClient.dtapTimeLimitMillis = Math.max(500, PvpFrameCounterClient.dtapTimeLimitMillis - 10));
+        addSetting(right, y, buttonWidth, h, "D-tap limit: " + formatLimit(PvpFrameCounterClient.dtapTimeLimitMillis) + "s  +", () -> PvpFrameCounterClient.dtapTimeLimitMillis = Math.min(750, PvpFrameCounterClient.dtapTimeLimitMillis + 10));
 
         addDrawableChild(ButtonWidget.builder(Text.literal("Done"), b -> {
             PvpFrameCounterClient.saveStats();
             this.close();
         }).dimensions(this.width / 2 - 75, this.height - 30, 150, 20).build());
     }
+
+    private static String formatLimit(int millis) { return String.format(java.util.Locale.ROOT, "%.2f", millis / 1000.0); }
 
     private void addSetting(int x, int y, int width, int height, String label, Runnable action) {
         addDrawableChild(ButtonWidget.builder(Text.literal(label), button -> {
@@ -73,7 +75,7 @@ public class PvpFrameSettingsScreen extends Screen {
         super.render(context, mouseX, mouseY, delta);
         context.drawCenteredTextWithShadow(this.textRenderer, this.title, this.width / 2, 18, 0xFFFFFFFF);
         context.drawCenteredTextWithShadow(this.textRenderer,
-                Text.literal("Time limits are seconds; timed-out attempts are ignored. Targets are example frame goals."),
+                Text.literal("Time limits: 0.50–0.75 seconds (10ms steps). Timed-out attempts are ignored."),
                 this.width / 2, 34, 0xFFAAAAAA);
         context.drawCenteredTextWithShadow(this.textRenderer,
                 Text.literal("Crossbow average: " + PvpFrameCounterClient.xbowAverageText()
