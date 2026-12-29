@@ -34,16 +34,16 @@ public class PvpFrameSettingsScreen extends Screen {
                 () -> PvpFrameCounterClient.dtapEnabled = !PvpFrameCounterClient.dtapEnabled);
 
         y += 32;
-        addSetting(left, y, buttonWidth, h, "Xbow target: -", () -> PvpFrameCounterClient.xbowTarget = Math.max(1, PvpFrameCounterClient.xbowTarget - 1));
-        addSetting(right, y, buttonWidth, h, "Xbow target: +", () -> PvpFrameCounterClient.xbowTarget = Math.min(240, PvpFrameCounterClient.xbowTarget + 1));
+        addSetting(left, y, buttonWidth, h, "Xbow target: " + PvpFrameCounterClient.xbowTarget + "f  -", () -> PvpFrameCounterClient.xbowTarget = Math.max(1, PvpFrameCounterClient.xbowTarget - 1));
+        addSetting(right, y, buttonWidth, h, "Xbow target: " + PvpFrameCounterClient.xbowTarget + "f  +", () -> PvpFrameCounterClient.xbowTarget = Math.min(240, PvpFrameCounterClient.xbowTarget + 1));
 
         y += 27;
-        addSetting(left, y, buttonWidth, h, "D-tap target: -", () -> PvpFrameCounterClient.dtapTarget = Math.max(1, PvpFrameCounterClient.dtapTarget - 1));
-        addSetting(right, y, buttonWidth, h, "D-tap target: +", () -> PvpFrameCounterClient.dtapTarget = Math.min(240, PvpFrameCounterClient.dtapTarget + 1));
+        addSetting(left, y, buttonWidth, h, "D-tap target: " + PvpFrameCounterClient.dtapTarget + "f  -", () -> PvpFrameCounterClient.dtapTarget = Math.max(1, PvpFrameCounterClient.dtapTarget - 1));
+        addSetting(right, y, buttonWidth, h, "D-tap target: " + PvpFrameCounterClient.dtapTarget + "f  +", () -> PvpFrameCounterClient.dtapTarget = Math.min(240, PvpFrameCounterClient.dtapTarget + 1));
 
         y += 27;
-        addSetting(left, y, buttonWidth, h, "Crystals required: -", () -> PvpFrameCounterClient.crystalsRequired = Math.max(1, PvpFrameCounterClient.crystalsRequired - 1));
-        addSetting(right, y, buttonWidth, h, "Crystals required: +", () -> PvpFrameCounterClient.crystalsRequired = Math.min(10, PvpFrameCounterClient.crystalsRequired + 1));
+        addSetting(left, y, buttonWidth, h, "Crystals required: " + PvpFrameCounterClient.crystalsRequired + "  -", () -> PvpFrameCounterClient.crystalsRequired = Math.max(1, PvpFrameCounterClient.crystalsRequired - 1));
+        addSetting(right, y, buttonWidth, h, "Crystals required: " + PvpFrameCounterClient.crystalsRequired + "  +", () -> PvpFrameCounterClient.crystalsRequired = Math.min(10, PvpFrameCounterClient.crystalsRequired + 1));
 
         addDrawableChild(ButtonWidget.builder(Text.literal("Done"), b -> {
             PvpFrameCounterClient.saveStats();
