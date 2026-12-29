@@ -6,22 +6,26 @@ import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
-import net.minecraft.block.BlockState;
+import net.fabricmc.fabric.api.event.player.UseEntityCallback;
+import net.minecraft.block.AbstractRailBlock;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.decoration.EndCrystalEntity;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.entity.vehicle.AbstractMinecartEntity;
+import net.minecraft.item.BlockItem;
+import net.minecraft.item.CrossbowItem;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
-import net.minecraft.block.AbstractRailBlock;
-import net.minecraft.item.BlockItem;
 import net.minecraft.text.Text;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
-import net.minecraft.util.hit.BlockHitResult;
-import net.minecraft.util.hit.EntityHitResult;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
+import net.minecraft.util.math.Vec3d;
 import net.minecraft.world.World;
 import org.lwjgl.glfw.GLFW;
 
@@ -29,29 +33,33 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Properties;
+import java.util.UUID;
 
 public class PvpFrameCounterClient implements ClientModInitializer {
-    private static long renderedFrames = 0;
-    static boolean enabled = true;
-    static boolean hudVisible = true;
-    static boolean xbowEnabled = true;
-    static boolean dtapEnabled = true;
-    private static boolean xbowRunning = false;
-    private static boolean dtapRunning = false;
-    private static int xbowStart = 0;
-    private static int dtapStart = 0;
-    private static int crystalsHit = 0;
+    private static long renderedFrames;
+    static boolean enabled = true, hudVisible = true, xbowEnabled = true, dtapEnabled = true;
     static int crystalsRequired = 2;
-    private static int arrowsBeforeShot = -1;
-    private static int xbowAttempts = 0, xbowTotal = 0, xbowBest = Integer.MAX_VALUE;
-    private static int dtapAttempts = 0, dtapTotal = 0, dtapBest = Integer.MAX_VALUE;
-    static int xbowTarget = 20, dtapTarget = 30; // Example targets.
+    static int xbowTarget = 20, dtapTarget = 30;
     static int xbowTimeLimitMillis = 500, dtapTimeLimitMillis = 500;
-    private static long xbowStartedAtNanos = 0, dtapStartedAtNanos = 0;
-    private static String lastResultText = "";
-    private static long lastResultUntilNanos = 0;
-    private static Path configPath;
 
+    private static final int IDLE = 0;
+    private static final int RAIL = 1, CART = 2, IGNITED = 3, WAIT_XBOW_AND_EXPLOSION = 4;
+    private static final int HIT = 1, OBSIDIAN = 2, CRYSTAL = 3;
+    private static int xbowStage, dtapStage;
+    private static boolean xbowRunning, dtapRunning;
+    private static int xbowStart, dtapStart, crystalsHit;
+    private static long xbowStartedAt, dtapStartedAt;
+    private static BlockPos pendingRailPos, pendingObsidianPos;
+    private static boolean pendingRail, pendingCart, pendingObsidian, pendingCrystal;
+    private static UUID cartUuid, crystalUuid;
+    private static AbstractMinecartEntity trackedCart;
+    private static EndCrystalEntity trackedCrystal;
+    private static boolean crossbowWasCharged, crossbowFired, cartExploded;
+    private static int xbowAttempts, xbowTotal, xbowBest = Integer.MAX_VALUE;
+    private static int dtapAttempts, dtapTotal, dtapBest = Integer.MAX_VALUE;
+    private static String lastResultText = "";
+    private static long lastResultUntilNanos;
+    private static Path configPath;
     private static KeyBinding hudKey, modKey, xbowKey, dtapKey, settingsKey;
 
     @Override
@@ -59,147 +67,228 @@ public class PvpFrameCounterClient implements ClientModInitializer {
         configPath = MinecraftClient.getInstance().runDirectory.toPath().resolve("config/pvp-frame-counter.properties");
         loadStats();
 
-        hudKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.pvpframes.toggle_hud", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_H, KeyBinding.Category.MISC));
-        modKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.pvpframes.toggle_mod", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_J, KeyBinding.Category.MISC));
-        xbowKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.pvpframes.toggle_xbow", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_K, KeyBinding.Category.MISC));
-        dtapKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.pvpframes.toggle_dtap", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_L, KeyBinding.Category.MISC));
-        settingsKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.pvpframes.open_settings", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_O, KeyBinding.Category.MISC));
+        hudKey = register("key.pvpframes.toggle_hud", GLFW.GLFW_KEY_H);
+        modKey = register("key.pvpframes.toggle_mod", GLFW.GLFW_KEY_J);
+        xbowKey = register("key.pvpframes.toggle_xbow", GLFW.GLFW_KEY_K);
+        dtapKey = register("key.pvpframes.toggle_dtap", GLFW.GLFW_KEY_L);
+        settingsKey = register("key.pvpframes.open_settings", GLFW.GLFW_KEY_O);
 
         HudRenderCallback.EVENT.register((context, tickCounter) -> {
             renderedFrames++;
             if (enabled && hudVisible) renderHud(context);
         });
 
-        UseBlockCallback.EVENT.register((player, world, hand, hitResult) -> {
-            if (enabled && xbowEnabled && !world.isClient() && false) return ActionResult.PASS;
-            if (enabled && xbowEnabled && world.isClient() && player == MinecraftClient.getInstance().player
-                    && player.getStackInHand(hand).getItem() instanceof BlockItem blockItem && blockItem.getBlock() instanceof AbstractRailBlock) {
-                xbowRunning = true;
-                xbowStart = (int) renderedFrames;
-                xbowStartedAtNanos = System.nanoTime();
-                arrowsBeforeShot = countArrows(player);
+        // Stage 1: successfully place a rail. The next client tick verifies the block exists.
+        UseBlockCallback.EVENT.register((player, world, hand, hit) -> {
+            if (!enabled || !xbowEnabled || !world.isClient() || player != MinecraftClient.getInstance().player) return ActionResult.PASS;
+            ItemStack stack = player.getStackInHand(hand);
+            if (stack.getItem() instanceof BlockItem blockItem && blockItem.getBlock() instanceof AbstractRailBlock) {
+                pendingRailPos = hit.getBlockPos().offset(hit.getSide());
+                pendingRail = true;
+            }
+            if (dtapRunning && dtapStage == HIT && stack.getItem() instanceof BlockItem blockItem
+                    && blockItem.getBlock() == net.minecraft.block.Blocks.OBSIDIAN) {
+                pendingObsidianPos = hit.getBlockPos().offset(hit.getSide());
+                pendingObsidian = true;
+            } else if (dtapRunning && dtapStage == OBSIDIAN && stack.isOf(Items.END_CRYSTAL)
+                    && hit.getBlockPos().equals(pendingObsidianPos)) {
+                pendingCrystal = true;
+            }
+            if (xbowRunning && xbowStage == RAIL && stack.isOf(Items.MINECART)) pendingCart = true;
+            return ActionResult.PASS;
+        });
+
+        // Flint and steel must be used on the minecart, not merely selected.
+        UseEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
+            if (world.isClient() && player == MinecraftClient.getInstance().player && xbowRunning
+                    && xbowStage == CART && entity instanceof AbstractMinecartEntity cart
+                    && cartUuid != null && cartUuid.equals(cart.getUuid())
+                    && player.getStackInHand(hand).isOf(Items.FLINT_AND_STEEL)) {
+                // The next tick verifies that ignition actually took effect.
+                trackedCart = cart;
             }
             return ActionResult.PASS;
         });
 
-        AttackEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
-            if (!enabled || !world.isClient() || player != MinecraftClient.getInstance().player) return ActionResult.PASS;
-            if (entity instanceof EndCrystalEntity) {
-                if (dtapEnabled && dtapRunning) {
-                    crystalsHit++;
-                    if (crystalsHit >= crystalsRequired) {
-                        finishDtap((int) renderedFrames - dtapStart);
-                    }
-                }
-            } else if (dtapEnabled) {
+        // A D-tap begins only with a sprinting hit on another player.
+        AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
+            if (!enabled || !dtapEnabled || !world.isClient() || player != MinecraftClient.getInstance().player) return ActionResult.PASS;
+            if (entity instanceof PlayerEntity && player.isSprinting()) {
+                resetDtap();
                 dtapRunning = true;
+                dtapStage = HIT;
                 dtapStart = (int) renderedFrames;
-                dtapStartedAtNanos = System.nanoTime();
-                crystalsHit = 0;
+                dtapStartedAt = System.nanoTime();
             }
             return ActionResult.PASS;
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (hudKey.wasPressed()) { hudVisible = !hudVisible; saveStats(); }
-            while (modKey.wasPressed()) { enabled = !enabled; xbowRunning = false; dtapRunning = false; saveStats(); }
-            while (xbowKey.wasPressed()) { xbowEnabled = !xbowEnabled; xbowRunning = false; saveStats(); }
-            while (dtapKey.wasPressed()) { dtapEnabled = !dtapEnabled; dtapRunning = false; saveStats(); }
+            while (modKey.wasPressed()) { enabled = !enabled; resetXbow(); resetDtap(); saveStats(); }
+            while (xbowKey.wasPressed()) { xbowEnabled = !xbowEnabled; resetXbow(); saveStats(); }
+            while (dtapKey.wasPressed()) { dtapEnabled = !dtapEnabled; resetDtap(); saveStats(); }
             while (settingsKey.wasPressed()) client.setScreen(new PvpFrameSettingsScreen(client.currentScreen));
+            if (client.player == null || client.world == null) return;
 
-            if (client.player == null) return;
             long now = System.nanoTime();
-            if (!enabled || !xbowEnabled) {
-                xbowRunning = false;
-            } else if (xbowRunning && now - xbowStartedAtNanos >= xbowTimeLimitMillis * 1_000_000L) {
-                xbowRunning = false; // Timed-out attempts are not recorded.
-            } else if (xbowRunning && arrowsBeforeShot >= 0 && countArrows(client.player) < arrowsBeforeShot) {
-                finishXbow((int) renderedFrames - xbowStart);
+            if (pendingRail) {
+                pendingRail = false;
+                if (client.world.getBlockState(pendingRailPos).getBlock() instanceof AbstractRailBlock) {
+                    resetXbow();
+                    xbowRunning = true; xbowStage = RAIL;
+                    xbowStart = (int) renderedFrames;
+                    xbowStartedAt = now;
+                    showResult("Xbow: rail placed");
+                }
             }
-            if (!enabled || !dtapEnabled) {
-                dtapRunning = false;
-            } else if (dtapRunning && now - dtapStartedAtNanos >= dtapTimeLimitMillis * 1_000_000L) {
-                dtapRunning = false; // Timed-out attempts are not recorded.
+            if (xbowRunning) {
+                if (!enabled || !xbowEnabled || now - xbowStartedAt >= xbowTimeLimitMillis * 1_000_000L) {
+                    resetXbow();
+                    showResult("Xbow timed out / cancelled");
+                } else {
+                    if (pendingCart) {
+                        pendingCart = false;
+                        var carts = client.world.getEntitiesByClass(AbstractMinecartEntity.class,
+                                new Box(pendingRailPos).expand(2.5), e -> true);
+                        if (!carts.isEmpty()) {
+                            trackedCart = carts.get(0);
+                            cartUuid = trackedCart.getUuid();
+                            xbowStage = CART;
+                            showResult("Xbow: cart placed");
+                        }
+                    }
+                    if (xbowStage == CART && trackedCart != null && trackedCart.isOnFire()) {
+                        xbowStage = IGNITED;
+                        crossbowWasCharged = hasChargedCrossbow(client.player);
+                        showResult("Xbow: cart ignited");
+                    }
+                    if (xbowStage == IGNITED || xbowStage == WAIT_XBOW_AND_EXPLOSION) {
+                        if (hasChargedCrossbow(client.player)) crossbowWasCharged = true;
+                        if (crossbowWasCharged && !hasChargedCrossbow(client.player)) crossbowFired = true;
+                        if (trackedCart != null && (trackedCart.isRemoved() || client.world.getEntity(cartUuid) == null)) cartExploded = true;
+                        xbowStage = WAIT_XBOW_AND_EXPLOSION;
+                        if (crossbowFired && cartExploded) finishXbow((int) renderedFrames - xbowStart);
+                    }
+                }
+            }
+
+            if (pendingObsidian && dtapRunning) {
+                pendingObsidian = false;
+                if (client.world.getBlockState(pendingObsidianPos).isOf(net.minecraft.block.Blocks.OBSIDIAN)) {
+                    dtapStage = OBSIDIAN;
+                    showResult("D-tap: obsidian placed");
+                }
+            }
+            if (pendingCrystal && dtapRunning && dtapStage == OBSIDIAN) {
+                pendingCrystal = false;
+                var crystals = client.world.getEntitiesByClass(EndCrystalEntity.class,
+                        new Box(pendingObsidianPos).expand(2.0), e -> true);
+                if (!crystals.isEmpty()) {
+                    trackedCrystal = crystals.get(0);
+                    crystalUuid = trackedCrystal.getUuid();
+                    dtapStage = CRYSTAL;
+                    showResult("D-tap: crystal placed");
+                }
+            }
+            if (dtapRunning) {
+                if (!enabled || !dtapEnabled || now - dtapStartedAt >= dtapTimeLimitMillis * 1_000_000L) {
+                    resetDtap();
+                    showResult("D-tap timed out / cancelled");
+                } else if (dtapStage == CRYSTAL && trackedCrystal != null
+                        && (trackedCrystal.isRemoved() || client.world.getEntity(crystalUuid) == null)) {
+                    crystalsHit++;
+                    if (crystalsHit >= crystalsRequired) {
+                        finishDtap((int) renderedFrames - dtapStart);
+                    } else {
+                        dtapStage = OBSIDIAN;
+                        trackedCrystal = null;
+                        crystalUuid = null;
+                        showResult("D-tap: explosion " + crystalsHit + "/" + crystalsRequired);
+                    }
+                }
             }
         });
     }
 
-    private static int countArrows(net.minecraft.entity.player.PlayerEntity player) {
-        int count = 0;
-        for (int i = 0; i < player.getInventory().size(); i++) {
-            ItemStack stack = player.getInventory().getStack(i);
-            if (stack.isOf(Items.ARROW) || stack.isOf(Items.SPECTRAL_ARROW) || stack.isOf(Items.TIPPED_ARROW)) {
-                count += stack.getCount();
-            }
-        }
-        return count;
+    private static KeyBinding register(String translationKey, int key) {
+        return KeyBindingHelper.registerKeyBinding(new KeyBinding(
+                translationKey, InputUtil.Type.KEYSYM, key, KeyBinding.Category.MISC));
+    }
+
+    private static boolean hasChargedCrossbow(PlayerEntity player) {
+        return CrossbowItem.isCharged(player.getMainHandStack()) || CrossbowItem.isCharged(player.getOffHandStack());
+    }
+
+    private static void resetXbow() {
+        xbowRunning = false; xbowStage = IDLE; pendingRail = false; pendingCart = false;
+        pendingRailPos = null; cartUuid = null; trackedCart = null;
+        crossbowWasCharged = false; crossbowFired = false; cartExploded = false;
+    }
+
+    private static void resetDtap() {
+        dtapRunning = false; dtapStage = IDLE; pendingObsidian = false; pendingCrystal = false;
+        pendingObsidianPos = null; crystalUuid = null; trackedCrystal = null; crystalsHit = 0;
     }
 
     private static void finishXbow(int frames) {
-        xbowRunning = false;
+        xbowRunning = false; xbowStage = IDLE;
         if (frames <= 0) return;
-        xbowAttempts++;
-        xbowTotal += frames;
-        xbowBest = Math.min(xbowBest, frames);
-        lastResultText = "Crossbow completed: " + frames + " frames";
-        lastResultUntilNanos = System.nanoTime() + 3_000_000_000L;
+        xbowAttempts++; xbowTotal += frames; xbowBest = Math.min(xbowBest, frames);
+        showResult("Crossbow completed: " + frames + " frames");
         saveStats();
     }
 
     private static void finishDtap(int frames) {
-        dtapRunning = false;
+        dtapRunning = false; dtapStage = IDLE;
         if (frames <= 0) return;
-        dtapAttempts++;
-        dtapTotal += frames;
-        dtapBest = Math.min(dtapBest, frames);
-        lastResultText = "Crystal D-tap completed: " + frames + " frames";
-        lastResultUntilNanos = System.nanoTime() + 3_000_000_000L;
+        dtapAttempts++; dtapTotal += frames; dtapBest = Math.min(dtapBest, frames);
+        showResult("Crystal D-tap completed: " + frames + " frames");
         saveStats();
+    }
+
+    private static void showResult(String message) {
+        lastResultText = message;
+        lastResultUntilNanos = System.nanoTime() + 3_000_000_000L;
     }
 
     private static void renderHud(DrawContext context) {
         MinecraftClient client = MinecraftClient.getInstance();
         var renderer = client.textRenderer;
         String line;
-        if (!enabled) line = "PvP Frames: OFF";
-        else if (xbowRunning) line = "Xbow: " + ((int) renderedFrames - xbowStart) + " frames";
-        else if (dtapRunning) line = "Crystal D-tap: " + ((int) renderedFrames - dtapStart) + " frames (" + crystalsHit + "/" + crystalsRequired + ")";
+        if (xbowRunning) line = "Xbow " + xbowStageName() + " | " + ((int) renderedFrames - xbowStart) + "f";
+        else if (dtapRunning) line = "D-tap " + dtapStageName() + " | " + ((int) renderedFrames - dtapStart) + "f (" + crystalsHit + "/" + crystalsRequired + ")";
         else if (System.nanoTime() < lastResultUntilNanos) line = lastResultText;
-        else line = "PvP Frames | Xbow PB " + best(xbowBest) + "f | D-tap PB " + best(dtapBest) + "f";
-        int boxWidth = renderer.getWidth(line) + 16;
-        int x = (client.getWindow().getScaledWidth() - boxWidth) / 2;
-        int y = 8;
-        context.fill(x, y, x + boxWidth, y + 25, 0xC9000000);
-        context.drawText(renderer, Text.literal(line), x + 8, y + 8, 0xFFFFFFFF, true);
+        else line = enabled ? "PvP Frames | Xbow PB " + best(xbowBest) + "f | D-tap PB " + best(dtapBest) + "f" : "PvP Frames: OFF";
+        int width = renderer.getWidth(line) + 16;
+        int x = (client.getWindow().getScaledWidth() - width) / 2;
+        context.fill(x, 8, x + width, 33, 0xC9000000);
+        context.drawText(renderer, Text.literal(line), x + 8, 16, 0xFFFFFFFF, true);
     }
 
-    static String xbowAverageText() { return xbowAttempts == 0 ? "--" : average(xbowTotal, xbowAttempts) + "f"; }
-    static String dtapAverageText() { return dtapAttempts == 0 ? "--" : average(dtapTotal, dtapAttempts) + "f"; }
+    private static String xbowStageName() {
+        return switch (xbowStage) { case RAIL -> "rail"; case CART -> "cart"; case IGNITED -> "ignited"; case WAIT_XBOW_AND_EXPLOSION -> "waiting for shot + explosion"; default -> "starting"; };
+    }
+    private static String dtapStageName() {
+        return switch (dtapStage) { case HIT -> "sprint hit"; case OBSIDIAN -> "obsidian"; case CRYSTAL -> "crystal"; default -> "starting"; };
+    }
+
+    static String xbowAverageText() { return xbowAttempts == 0 ? "--" : xbowTotal / xbowAttempts + "f"; }
+    static String dtapAverageText() { return dtapAttempts == 0 ? "--" : dtapTotal / dtapAttempts + "f"; }
     static String xbowBestText() { return best(xbowBest) + "f"; }
     static String dtapBestText() { return best(dtapBest) + "f"; }
-
-    private static int average(int total, int attempts) { return attempts == 0 ? 0 : total / attempts; }
-    private static String best(int best) { return best == Integer.MAX_VALUE ? "--" : Integer.toString(best); }
+    private static String best(int value) { return value == Integer.MAX_VALUE ? "--" : Integer.toString(value); }
 
     private static void loadStats() {
         Properties p = new Properties();
         try {
-            if (Files.exists(configPath)) {
-                try (var in = Files.newInputStream(configPath)) { p.load(in); }
-            }
+            if (Files.exists(configPath)) try (var in = Files.newInputStream(configPath)) { p.load(in); }
             xbowAttempts = Integer.parseInt(p.getProperty("xbowAttempts", "0"));
             xbowTotal = Integer.parseInt(p.getProperty("xbowTotal", "0"));
-            xbowBest = Integer.parseInt(p.getProperty("xbowBest", "-1"));
-            if (xbowBest < 0) xbowBest = Integer.MAX_VALUE;
+            xbowBest = Integer.parseInt(p.getProperty("xbowBest", "-1")); if (xbowBest < 0) xbowBest = Integer.MAX_VALUE;
             dtapAttempts = Integer.parseInt(p.getProperty("dtapAttempts", "0"));
             dtapTotal = Integer.parseInt(p.getProperty("dtapTotal", "0"));
-            dtapBest = Integer.parseInt(p.getProperty("dtapBest", "-1"));
-            if (dtapBest < 0) dtapBest = Integer.MAX_VALUE;
+            dtapBest = Integer.parseInt(p.getProperty("dtapBest", "-1")); if (dtapBest < 0) dtapBest = Integer.MAX_VALUE;
             xbowTarget = Integer.parseInt(p.getProperty("xbowTarget", "20"));
             dtapTarget = Integer.parseInt(p.getProperty("dtapTarget", "30"));
             xbowTimeLimitMillis = Integer.parseInt(p.getProperty("xbowTimeLimitMillis", "500"));
@@ -210,14 +299,11 @@ public class PvpFrameCounterClient implements ClientModInitializer {
 
     static void saveStats() {
         Properties p = new Properties();
-        p.setProperty("xbowAttempts", Integer.toString(xbowAttempts));
-        p.setProperty("xbowTotal", Integer.toString(xbowTotal));
+        p.setProperty("xbowAttempts", Integer.toString(xbowAttempts)); p.setProperty("xbowTotal", Integer.toString(xbowTotal));
         p.setProperty("xbowBest", Integer.toString(xbowBest == Integer.MAX_VALUE ? -1 : xbowBest));
-        p.setProperty("dtapAttempts", Integer.toString(dtapAttempts));
-        p.setProperty("dtapTotal", Integer.toString(dtapTotal));
+        p.setProperty("dtapAttempts", Integer.toString(dtapAttempts)); p.setProperty("dtapTotal", Integer.toString(dtapTotal));
         p.setProperty("dtapBest", Integer.toString(dtapBest == Integer.MAX_VALUE ? -1 : dtapBest));
-        p.setProperty("xbowTarget", Integer.toString(xbowTarget));
-        p.setProperty("dtapTarget", Integer.toString(dtapTarget));
+        p.setProperty("xbowTarget", Integer.toString(xbowTarget)); p.setProperty("dtapTarget", Integer.toString(dtapTarget));
         p.setProperty("xbowTimeLimitMillis", Integer.toString(xbowTimeLimitMillis));
         p.setProperty("dtapTimeLimitMillis", Integer.toString(dtapTimeLimitMillis));
         p.setProperty("crystalsRequired", Integer.toString(crystalsRequired));
