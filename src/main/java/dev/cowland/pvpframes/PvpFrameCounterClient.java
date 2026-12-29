@@ -48,6 +48,8 @@ public class PvpFrameCounterClient implements ClientModInitializer {
     static int xbowTarget = 20, dtapTarget = 30; // Example targets.
     static int xbowTimeLimitMillis = 500, dtapTimeLimitMillis = 500;
     private static long xbowStartedAtNanos = 0, dtapStartedAtNanos = 0;
+    private static String lastResultText = "";
+    private static long lastResultUntilNanos = 0;
     private static Path configPath;
 
     private static KeyBinding hudKey, modKey, xbowKey, dtapKey, settingsKey;
@@ -104,23 +106,24 @@ public class PvpFrameCounterClient implements ClientModInitializer {
         });
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            while (hudKey.wasPressed()) hudVisible = !hudVisible;
-            while (modKey.wasPressed()) enabled = !enabled;
-            while (xbowKey.wasPressed()) xbowEnabled = !xbowEnabled;
-            while (dtapKey.wasPressed()) dtapEnabled = !dtapEnabled;
+            while (hudKey.wasPressed()) { hudVisible = !hudVisible; saveStats(); }
+            while (modKey.wasPressed()) { enabled = !enabled; xbowRunning = false; dtapRunning = false; saveStats(); }
+            while (xbowKey.wasPressed()) { xbowEnabled = !xbowEnabled; xbowRunning = false; saveStats(); }
+            while (dtapKey.wasPressed()) { dtapEnabled = !dtapEnabled; dtapRunning = false; saveStats(); }
             while (settingsKey.wasPressed()) client.setScreen(new PvpFrameSettingsScreen(client.currentScreen));
 
             if (client.player == null) return;
+            long now = System.nanoTime();
             if (!enabled || !xbowEnabled) {
                 xbowRunning = false;
-                return;
-            }
-            if (xbowRunning && System.nanoTime() - xbowStartedAtNanos >= xbowTimeLimitMillis * 1_000_000L) {
+            } else if (xbowRunning && now - xbowStartedAtNanos >= xbowTimeLimitMillis * 1_000_000L) {
                 xbowRunning = false; // Timed-out attempts are not recorded.
             } else if (xbowRunning && arrowsBeforeShot >= 0 && countArrows(client.player) < arrowsBeforeShot) {
                 finishXbow((int) renderedFrames - xbowStart);
             }
-            if (dtapRunning && System.nanoTime() - dtapStartedAtNanos >= dtapTimeLimitMillis * 1_000_000L) {
+            if (!enabled || !dtapEnabled) {
+                dtapRunning = false;
+            } else if (dtapRunning && now - dtapStartedAtNanos >= dtapTimeLimitMillis * 1_000_000L) {
                 dtapRunning = false; // Timed-out attempts are not recorded.
             }
         });
@@ -143,6 +146,8 @@ public class PvpFrameCounterClient implements ClientModInitializer {
         xbowAttempts++;
         xbowTotal += frames;
         xbowBest = Math.min(xbowBest, frames);
+        lastResultText = "Crossbow completed: " + frames + " frames";
+        lastResultUntilNanos = System.nanoTime() + 3_000_000_000L;
         saveStats();
     }
 
@@ -152,6 +157,8 @@ public class PvpFrameCounterClient implements ClientModInitializer {
         dtapAttempts++;
         dtapTotal += frames;
         dtapBest = Math.min(dtapBest, frames);
+        lastResultText = "Crystal D-tap completed: " + frames + " frames";
+        lastResultUntilNanos = System.nanoTime() + 3_000_000_000L;
         saveStats();
     }
 
@@ -162,6 +169,7 @@ public class PvpFrameCounterClient implements ClientModInitializer {
         if (!enabled) line = "PvP Frames: OFF";
         else if (xbowRunning) line = "Xbow: " + ((int) renderedFrames - xbowStart) + " frames";
         else if (dtapRunning) line = "Crystal D-tap: " + ((int) renderedFrames - dtapStart) + " frames (" + crystalsHit + "/" + crystalsRequired + ")";
+        else if (System.nanoTime() < lastResultUntilNanos) line = lastResultText;
         else line = "PvP Frames | Xbow PB " + best(xbowBest) + "f | D-tap PB " + best(dtapBest) + "f";
         int boxWidth = renderer.getWidth(line) + 16;
         int x = (client.getWindow().getScaledWidth() - boxWidth) / 2;
